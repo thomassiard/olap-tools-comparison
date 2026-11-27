@@ -1,12 +1,31 @@
--- Dimension tables (small, full export)
-SELECT * FROM instacart.aisles INTO OUTFILE '/data/tableau_aisles.csv' FORMAT CSVWithNames;
-SELECT * FROM instacart.departments INTO OUTFILE '/data/tableau_departments.csv' FORMAT CSVWithNames;
-SELECT * FROM instacart.products INTO OUTFILE '/data/tableau_products.csv' FORMAT CSVWithNames;
+-- CSV datoteke za Tableau Public (Tableau Desktop Public Edition), koji se ne može povezati na bazu podataka.
+-- Pokretanje iz korijena repozitorija:
+--   bash / cmd:  docker exec -i clickhouse clickhouse-client --password clickhouse123 --multiquery < data/export_for_tableau.sql
+--   PowerShell:  Get-Content data/export_for_tableau.sql | docker exec -i clickhouse clickhouse-client --password clickhouse123 --multiquery
+-- Datoteke nastaju u mapi data/ (u kontejneru /data). INTO OUTFILE javlja grešku ako datoteka već postoji.
 
--- Orders table (3.4M rows, manageable for Tableau Public)
-SELECT * FROM instacart.orders INTO OUTFILE '/data/tableau_orders.csv' FORMAT CSVWithNames;
+-- =====================================================================================
+-- 1. Mjerenje performansi (potpoglavlje 5.6)
+-- =====================================================================================
+-- Upiti Q1–Q5 koriste izvorne Kaggle datoteke iz mape data/ (products.csv, departments.csv, aisles.csv,
+-- orders.csv, order_products__train.csv), pa ih nije potrebno izvoziti.
+-- Upiti Q6–Q9 i korak S4 nisu izvedivi: order_products_prior (32,4 M redaka) prelazi ograničenje od 15 M redaka.
+-- Podskupovi za korake skalabilnosti S1–S3 (granica po order_id, kao u queries.json):
 
--- Pre-aggregated summary: department-level order stats (small, great for dashboards)
+SELECT * FROM instacart.order_products_prior WHERE order_id <= 105000
+INTO OUTFILE '/data/opp_S1.csv' FORMAT CSVWithNames;      -- 993.772 retka
+
+SELECT * FROM instacart.order_products_prior WHERE order_id <= 527000
+INTO OUTFILE '/data/opp_S2.csv' FORMAT CSVWithNames;      -- 4.993.029 redaka
+
+SELECT * FROM instacart.order_products_prior WHERE order_id <= 1055000
+INTO OUTFILE '/data/opp_S3.csv' FORMAT CSVWithNames;      -- 9.992.028 redaka
+
+-- =====================================================================================
+-- 2. Agregirani izvaci za primjer vizualizacije (potpoglavlje 5.5)
+-- =====================================================================================
+
+-- Broj zapisa o kupljenim proizvodima i ponovnih kupnji po odjelu i prolazu (Slika 13: deset najčešćih prolaza)
 SELECT
     d.department,
     a.aisle,
@@ -21,7 +40,7 @@ GROUP BY d.department, a.aisle
 ORDER BY times_ordered DESC
 INTO OUTFILE '/data/tableau_department_aisle_summary.csv' FORMAT CSVWithNames;
 
--- Pre-aggregated summary: order patterns by day-of-week and hour
+-- Broj narudžbi po danu u tjednu i satu
 SELECT
     order_dow,
     order_hour_of_day,
@@ -32,7 +51,7 @@ GROUP BY order_dow, order_hour_of_day
 ORDER BY order_dow, order_hour_of_day
 INTO OUTFILE '/data/tableau_order_time_patterns.csv' FORMAT CSVWithNames;
 
--- Top 100 most-ordered products with reorder rate
+-- Sto najčešće kupljenih proizvoda sa stopom ponovne kupnje
 SELECT
     p.product_name,
     a.aisle,

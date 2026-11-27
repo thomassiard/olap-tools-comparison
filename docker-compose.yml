@@ -1,41 +1,50 @@
-version: "3.8"
+# Inačice su zaključane na one korištene u diplomskom radu (potpoglavlje 4.5.2).
 
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server:latest
+    image: clickhouse/clickhouse-server:26.8.2.7
     container_name: clickhouse
     ports:
-      - "8123:8123"   # HTTP interface
-      - "9000:9000"   # Native TCP interface (used by Power BI/Tableau ODBC drivers)
+      - "8123:8123"   # HTTP sučelje (bench.py, Superset, Metabase, Power BI konektor)
+      - "9000:9000"   # izvorni TCP protokol (clickhouse-client)
     environment:
       - CLICKHOUSE_DB=instacart
       - CLICKHOUSE_USER=default
       - CLICKHOUSE_PASSWORD=clickhouse123
     volumes:
       - clickhouse_data:/var/lib/clickhouse
-      - ./data:/data   # put your extracted Instacart CSVs here on the host
+      - ./data:/data   # ovdje stavi raspakirane Instacart CSV datoteke
     ulimits:
       nofile:
         soft: 262144
         hard: 262144
 
   superset:
-    image: apache/superset:latest
+    build: ./superset   # apache/superset:6.1.0 + clickhouse-connect
+    image: olap-superset:6.1.0
     container_name: superset
     ports:
       - "8088:8088"
     environment:
       - SUPERSET_SECRET_KEY=some_random_secret_key_change_me
+    volumes:
+      - superset_home:/app/superset_home   # metapodaci (veze, grafikoni) ostaju nakon ponovnog pokretanja
     depends_on:
       - clickhouse
 
   metabase:
-    image: metabase/metabase:latest
+    image: metabase/metabase:v0.63.16.3
     container_name: metabase
     ports:
       - "3000:3000"
+    volumes:
+      - metabase_data:/metabase-data
+    environment:
+      - MB_DB_FILE=/metabase-data/metabase.db
     depends_on:
       - clickhouse
 
 volumes:
   clickhouse_data:
+  superset_home:
+  metabase_data:
